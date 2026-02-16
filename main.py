@@ -10,6 +10,8 @@ from app.database import init_db, get_db
 from app.config import settings
 from app.conversation.ai_flow_handler import AIFlowHandler
 from app.whatsapp.client import whatsapp_client
+from app.services.stt_service import STTService
+from app.services.conversation_log_service import ConversationLogService
 from app.utils.logger import setup_logger
 
 logger = setup_logger(__name__)
@@ -178,6 +180,52 @@ async def process_message(message: dict, db: AsyncSession):
             # Handle quick reply buttons
             button_reply = message.get("button", {}).get("payload")
         
+        elif message_type == "audio":
+            # Handle voice notes and audio messages
+            audio_info = message.get("audio", {})
+            media_id = audio_info.get("id")
+            audio_mime = audio_info.get("mime_type", "audio/ogg")
+            
+            if not media_id:
+                logger.warning("Audio message without media_id, skipping")
+                return
+            
+            logger.info(f"Received audio message: media_id={media_id}, mime={audio_mime}")
+            
+            # Mark as read immediately so user sees blue ticks
+            await whatsapp_client.mark_as_read(message_id)
+            
+            # Step 1: Download audio from WhatsApp
+            audio_bytes, actual_mime = await whatsapp_client.download_media(media_id)
+            if not audio_bytes:
+                await whatsapp_client.send_text(
+                    from_number,
+                    "🎙️ No pude descargar tu nota de voz. ¿Podrías intentar de nuevo o escribirlo? ✍️"
+                )
+                return
+            
+            # Step 2: Transcribe audio to text
+            stt_result = await STTService.transcribe(audio_bytes, actual_mime or audio_mime)
+            
+            if stt_result.success and stt_result.text.strip():
+                text_message = stt_result.text
+                logger.info(
+                    f"Audio transcribed ({stt_result.provider}): "
+                    f"'{text_message[:100]}' "
+                    f"[confidence={stt_result.confidence:.2f}, "
+                    f"lang={stt_result.language}, "
+                    f"duration={stt_result.duration_seconds:.1f}s]"
+                )
+            else:
+                # Transcription failed — ask user to type
+                error_detail = stt_result.error or "transcripción vacía"
+                logger.warning(f"STT failed: {error_detail}")
+                await whatsapp_client.send_text(
+                    from_number,
+                    "🎙️ No pude entender tu nota de voz. ¿Podrías escribirlo? ✍️"
+                )
+                return
+        
         # Skip if no recognizable content
         if not any([text_message, button_reply, list_reply]):
             logger.info(f"Skipping message type: {message_type}")
@@ -185,6 +233,31 @@ async def process_message(message: dict, db: AsyncSession):
         
         # Mark message as read
         await whatsapp_client.mark_as_read(message_id)
+        
+        # --- Log the user message ---
+        input_type = message_type  # "text", "audio", "interactive", "button"
+        if message_type == "interactive":
+            interactive_type = message.get("interactive", {}).get("type", "")
+            input_type = "button" if interactive_type == "button_reply" else "list"
+        
+        log_text = text_message or button_reply or list_reply or ""
+        stt_kwargs = {}
+        if message_type == "audio" and stt_result:
+            stt_kwargs = {
+                "transcribed_text": stt_result.text,
+                "stt_provider": stt_result.provider,
+                "stt_confidence": stt_result.confidence,
+                "stt_language": stt_result.language,
+                "audio_duration": stt_result.duration_seconds,
+            }
+        
+        await ConversationLogService.log_user_message(
+            db=db,
+            phone_number=from_number,
+            input_type=input_type,
+            text=log_text,
+            **stt_kwargs,
+        )
         
         # Handle message with AI flow handler
         flow_handler = AIFlowHandler(db)

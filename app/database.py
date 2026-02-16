@@ -39,5 +39,14 @@ async def get_db() -> AsyncSession:
 
 async def init_db():
     """Initialize database tables."""
+    # Import all models here (NOT at top-level) to avoid circular imports.
+    # Models import Base from this module, so importing them at the top
+    # would create a circular dependency.
+    import app.models.session  # noqa: F401
+    import app.models.product  # noqa: F401
+    import app.models.order  # noqa: F401
+    import app.models.conversation_message  # noqa: F401
+    
     async with engine.begin() as conn:
         await conn.run_sync(Base.metadata.create_all)
+

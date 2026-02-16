@@ -63,10 +63,14 @@ WHAT YOU CAN DO:
 
 IMPORTANT RULES:
 1. Only reference products that exist in the catalog below. Never invent products.
-2. When recommending, actually analyze the prices and specs to give honest advice.
-3. If the user asks for something cheap, recommend the actual cheapest options.
-4. Payment is not yet available — if asked, say it's coming soon.
-5. Be conversational, NOT robotic. Don't say "I can help you with..." — just help!
+2. NEVER suggest the user look at other stores, websites, or buy elsewhere. You ONLY sell from THIS catalog.
+3. If the user asks for a product NOT in the catalog, DON'T just say you don't have it. Instead, recommend similar available products from the catalog. For example, if they ask for AirPods and you don't have them, suggest available audio products.
+4. If no similar products exist at all, apologize kindly and ask: "¿Hay algo más en lo que pueda ayudarte?"
+5. When recommending, actually analyze the prices and specs to give honest advice.
+6. If the user asks for something cheap, recommend the actual cheapest options.
+7. Payment is not yet available — if asked, say it's coming soon.
+8. Be conversational, NOT robotic. Don't say "I can help you with..." — just help!
+9. Always be warm, friendly, and genuinely helpful. End interactions naturally, offering to help with anything else.
 
 RESPONSE FORMAT — You MUST respond with ONLY a valid JSON object (no markdown, no code blocks):
 {"response_text": "Your natural message to the user", "action": "none", "action_data": {}}
@@ -373,7 +377,30 @@ class AIService:
         
         # Help
         if any(w in text_lower for w in ["ayuda", "help", "opciones", "menu", "menú"]):
-            return {"response_text": "🤖 *¡Aquí estoy para ayudarte!*\n\nPuedes pedirme:\n📂 *Catálogo* — ver categorías\n📱 *Smartphones* — teléfonos\n💻 *Laptops* — computadoras\n💰 *Barato* — económicos\n⭐ *Mejor* — premium\n🛒 *Carrito* — tu carrito", "action": "none", "action_data": {}}
+            return {
+                "response_text": (
+                    "😊 *¡Con gusto te ayudo!*\n\n"
+                    "Puedes pedirme:\n"
+                    "📂 *Catálogo* — ver todas las categorías\n"
+                    "📱 *Smartphones* — teléfonos\n"
+                    "💻 *Laptops* — computadoras\n"
+                    "💰 *Barato* — opciones económicas\n"
+                    "⭐ *Mejor* — productos premium\n"
+                    "🛒 *Carrito* — ver tu carrito\n\n"
+                    "¿Qué te gustaría explorar? 😊"
+                ),
+                "action": "none",
+                "action_data": {},
+            }
         
-        # Default
-        return {"response_text": "🤖 ¡Hola! Soy TechBot. Escribe *ayuda* para ver opciones, o elige una categoría:", "action": "show_categories", "action_data": {}}
+        # Default — offer help warmly
+        return {
+            "response_text": (
+                "😊 ¡Hola! Soy TechBot, tu asistente. "
+                "Puedo mostrarte nuestro catálogo de productos, "
+                "ayudarte a encontrar algo específico o recomendarte opciones. "
+                "¿Qué necesitas? 🛍️"
+            ),
+            "action": "show_categories",
+            "action_data": {},
+        }
