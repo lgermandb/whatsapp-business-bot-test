@@ -6,6 +6,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.conversation.state_manager import StateManager
 from app.services.ai_service import AIService
+from app.services.conversation_log_service import ConversationLogService
 from app.services.product_service import ProductService
 from app.cart.cart_manager import CartManager
 from app.whatsapp.client import WhatsAppClient
@@ -101,6 +102,15 @@ class AIFlowHandler:
             # Save bot response to history
             await StateManager.append_to_history(
                 self.db, session, "assistant", response_text
+            )
+            
+            # Log bot response to conversation_messages table
+            await ConversationLogService.log_bot_response(
+                db=self.db,
+                phone_number=phone_number,
+                response_text=response_text,
+                ai_action=action,
+                ai_action_data=action_data,
             )
             
         except Exception as e:

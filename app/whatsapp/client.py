@@ -176,6 +176,62 @@ class WhatsAppClient:
         
         return await self.send_message(payload)
     
+    async def download_media(self, media_id: str) -> tuple:
+        """
+        Download media file from WhatsApp in 2 steps:
+        1. GET /{media_id} → get temporary URL
+        2. GET temp_url → download binary content
+        
+        Args:
+            media_id: WhatsApp media ID
+            
+        Returns:
+            Tuple of (audio_bytes, mime_type) or (None, None) on error
+        """
+        try:
+            base_url = "https://graph.facebook.com/v18.0"
+            
+            # Step 1: Get the media URL
+            async with httpx.AsyncClient(timeout=30) as client:
+                response = await client.get(
+                    f"{base_url}/{media_id}",
+                    headers=self.headers,
+                )
+            
+            if response.status_code != 200:
+                logger.error(f"Failed to get media URL: {response.status_code} - {response.text}")
+                return None, None
+            
+            media_data = response.json()
+            media_url = media_data.get("url")
+            mime_type = media_data.get("mime_type", "audio/ogg")
+            
+            if not media_url:
+                logger.error("No URL in media response")
+                return None, None
+            
+            logger.info(f"Got media URL for {media_id}, type={mime_type}")
+            
+            # Step 2: Download the actual file
+            async with httpx.AsyncClient(timeout=60) as client:
+                response = await client.get(
+                    media_url,
+                    headers=self.headers,
+                )
+            
+            if response.status_code != 200:
+                logger.error(f"Failed to download media: {response.status_code}")
+                return None, None
+            
+            audio_bytes = response.content
+            logger.info(f"Downloaded media: {len(audio_bytes)} bytes")
+            
+            return audio_bytes, mime_type
+            
+        except Exception as e:
+            logger.error(f"Error downloading media: {e}")
+            return None, None
+    
     async def mark_as_read(self, message_id: str) -> Optional[Dict]:
         """
         Mark message as read.

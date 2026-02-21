@@ -25,6 +25,9 @@ class Settings(BaseSettings):
     gemini_api_key: str = ""
     groq_api_key: str = ""
     
+    # Speech-to-Text
+    deepgram_api_key: str = ""
+    
     # Optional
     openai_api_key: str = ""
     
